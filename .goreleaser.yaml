@@ -1,0 +1,90 @@
+version: 2
+
+project_name: imgant
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: imgant
+    main: ./cmd/imgant
+    binary: imgant
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X github.com/richcalls/imgant-cli/internal/cli.Version={{.Version}}
+      - -X github.com/richcalls/imgant-cli/internal/cli.Commit={{.ShortCommit}}
+      - -X github.com/richcalls/imgant-cli/internal/cli.Date={{.Date}}
+
+archives:
+  - id: imgant
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_
+      {{- if eq .Os "darwin" }}darwin
+      {{- else if eq .Os "linux" }}linux
+      {{- else if eq .Os "windows" }}windows
+      {{- end }}_{{ .Arch }}
+    format_overrides:
+      - goos: windows
+        format: zip
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: "checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+      - Merge pull request
+      - Merge branch
+
+brews:
+  - name: imgant
+    repository:
+      owner: richcalls
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    commit_author:
+      name: goreleaserbot
+      email: bot@goreleaser.com
+    commit_msg_template: "brew: update imgant to {{ .Tag }}"
+    directory: Formula
+    homepage: "https://github.com/richcalls/imgant-cli"
+    description: "Command line client for ImgAnt image hosting, designed for humans and AI agents."
+    license: "MIT"
+    test: |
+      system "#{bin}/imgant", "version"
+    install: |
+      bin.install "imgant"
+
+release:
+  github:
+    owner: richcalls
+    name: imgant-cli
+  draft: false
+  prerelease: auto
+  name_template: "v{{ .Version }}"
