@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -25,6 +27,11 @@ type UploadResult struct {
 	Width      int    `json:"width,omitempty"`
 	Height     int    `json:"height,omitempty"`
 	MimeType   string `json:"mime_type,omitempty"`
+}
+
+type Album struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }
 
 // Client talks to the ImgAnt API using an X-API-Key.
@@ -69,10 +76,23 @@ type errorResponse struct {
 	Error string `json:"error"`
 }
 
+type rawAlbumListResponse struct {
+	Items []Album `json:"items"`
+}
+
 // Upload posts a single file to /api/v1/api-upload.
-func (c *Client) Upload(filePath string) (*UploadResult, error) {
+func (c *Client) Upload(filePath, albumName string) (*UploadResult, error) {
 	if c.apiKey == "" {
 		return nil, fmt.Errorf("api key is not configured: run `imgant config set-key <KEY>` or set IMGANT_API_KEY")
+	}
+
+	var targetAlbum *Album
+	if normalizeAlbumName(albumName) != "" {
+		resolvedAlbum, err := c.ResolveAlbumByName(albumName)
+		if err != nil {
+			return nil, err
+		}
+		targetAlbum = resolvedAlbum
 	}
 
 	f, err := os.Open(filePath)
@@ -97,6 +117,11 @@ func (c *Client) Upload(filePath string) (*UploadResult, error) {
 	}
 	if _, err := io.Copy(part, f); err != nil {
 		return nil, fmt.Errorf("buffer file: %w", err)
+	}
+	if targetAlbum != nil {
+		if err := writer.WriteField("album_id", strconv.Itoa(targetAlbum.ID)); err != nil {
+			return nil, fmt.Errorf("set album id: %w", err)
+		}
 	}
 	if err := writer.Close(); err != nil {
 		return nil, fmt.Errorf("close multipart writer: %w", err)
@@ -164,4 +189,84 @@ func (c *Client) Upload(filePath string) (*UploadResult, error) {
 		Height:     raw.Image.Height,
 		MimeType:   raw.Image.MimeType,
 	}, nil
+}
+
+func (c *Client) ListAlbums() ([]Album, error) {
+	if c.apiKey == "" {
+		return nil, fmt.Errorf("api key is not configured: run `imgant config set-key <KEY>` or set IMGANT_API_KEY")
+	}
+
+	endpoint, err := url.JoinPath(c.endpoint, "/api/v1/api-albums")
+	if err != nil {
+		return nil, fmt.Errorf("build albums endpoint: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build albums request: %w", err)
+	}
+	req.Header.Set("X-API-Key", c.apiKey)
+	req.Header.Set("User-Agent", "imgant-cli")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("send albums request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read albums response: %w", err)
+	}
+
+	if resp.StatusCode >= 400 {
+		var e errorResponse
+		_ = json.Unmarshal(respBody, &e)
+		if e.Error != "" {
+			return nil, fmt.Errorf("list albums failed (%d): %s", resp.StatusCode, e.Error)
+		}
+		return nil, fmt.Errorf("list albums failed (%d): %s", resp.StatusCode, string(respBody))
+	}
+
+	var raw rawAlbumListResponse
+	if err := json.Unmarshal(respBody, &raw); err != nil {
+		return nil, fmt.Errorf("parse albums response: %w", err)
+	}
+	if raw.Items == nil {
+		return []Album{}, nil
+	}
+	return raw.Items, nil
+}
+
+func (c *Client) ResolveAlbumByName(albumName string) (*Album, error) {
+	targetName := strings.TrimSpace(albumName)
+	normalizedTarget := normalizeAlbumName(targetName)
+	if normalizedTarget == "" {
+		return nil, fmt.Errorf("album name cannot be empty")
+	}
+
+	albums, err := c.ListAlbums()
+	if err != nil {
+		return nil, err
+	}
+
+	matches := make([]Album, 0, 1)
+	for _, item := range albums {
+		if normalizeAlbumName(item.Name) == normalizedTarget {
+			matches = append(matches, item)
+		}
+	}
+
+	switch len(matches) {
+	case 0:
+		return nil, fmt.Errorf("album %q was not found in accessible albums", targetName)
+	case 1:
+		return &matches[0], nil
+	default:
+		return nil, fmt.Errorf("album name %q is ambiguous across accessible albums; rename duplicates in ImgAnt and try again", targetName)
+	}
+}
+
+func normalizeAlbumName(name string) string {
+	return strings.ToLower(strings.TrimSpace(name))
 }

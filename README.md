@@ -39,6 +39,7 @@ imgant upload ./a.png --format markdown    # ![](https://...)
 imgant upload ./a.png --format html        # <img src="..." />
 imgant upload ./a.png --format bbcode      # [img]...[/img]
 imgant upload ./a.png --json               # full structured response
+imgant upload ./a.png --album "Blog Posts" # upload directly into a named album
 ```
 
 ## Configuration
@@ -65,6 +66,10 @@ The ImgAnt backend exposes six endpoints to API key holders. The CLI currently
 wraps the upload endpoint; the others are documented here for users who want to
 script directly against the API.
 
+When you use `imgant upload --album "<name>"`, the CLI first resolves the album
+name through `GET /api/v1/api-albums`, then uploads with the matching album ID.
+Album matching is case-insensitive and requires a unique accessible album name.
+
 Base URL: `https://api.imgant.com`
 Auth header: `X-API-Key: <your-key>`
 
@@ -82,7 +87,8 @@ Auth header: `X-API-Key: <your-key>`
 ```bash
 curl -X POST https://api.imgant.com/api/v1/api-upload \
   -H "X-API-Key: $IMGANT_API_KEY" \
-  -F "file=@./screenshot.png"
+  -F "file=@./screenshot.png" \
+  -F "album_id=123"
 ```
 
 Successful response:
