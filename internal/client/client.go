@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -264,12 +263,6 @@ func (c *Client) ResolveAlbumByName(albumName string) (*Album, error) {
 	case 1:
 		return &matches[0], nil
 	default:
-		sort.Slice(matches, func(i, j int) bool {
-			if matches[i].Name == matches[j].Name {
-				return matches[i].ID < matches[j].ID
-			}
-			return matches[i].Name < matches[j].Name
-		})
 		return nil, fmt.Errorf("album name %q is ambiguous across accessible albums; rename duplicates in ImgAnt and try again", targetName)
 	}
 }
