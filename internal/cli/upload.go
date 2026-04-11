@@ -15,6 +15,7 @@ func newUploadCmd() *cobra.Command {
 		format  string
 		jsonOut bool
 		quiet   bool
+		albumID int
 	)
 
 	cmd := &cobra.Command{
@@ -27,8 +28,16 @@ func newUploadCmd() *cobra.Command {
 				return err
 			}
 
+			var targetAlbumID *int
+			if cmd.Flags().Changed("album-id") {
+				if albumID <= 0 {
+					return fmt.Errorf("--album-id must be a positive integer")
+				}
+				targetAlbumID = &albumID
+			}
+
 			c := client.New(r.Endpoint, r.APIKey)
-			result, err := c.Upload(args[0])
+			result, err := c.Upload(args[0], targetAlbumID)
 			if err != nil {
 				return err
 			}
@@ -71,6 +80,7 @@ func newUploadCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&format, "format", "f", "", "output format: url|markdown|html|bbcode (default url)")
+	cmd.Flags().IntVar(&albumID, "album-id", 0, "optional target album ID")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit full JSON response")
 	cmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "suppress non-essential output")
 	return cmd

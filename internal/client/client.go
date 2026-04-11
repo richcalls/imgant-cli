@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 )
 
@@ -70,9 +71,12 @@ type errorResponse struct {
 }
 
 // Upload posts a single file to /api/v1/api-upload.
-func (c *Client) Upload(filePath string) (*UploadResult, error) {
+func (c *Client) Upload(filePath string, albumID *int) (*UploadResult, error) {
 	if c.apiKey == "" {
 		return nil, fmt.Errorf("api key is not configured: run `imgant config set-key <KEY>` or set IMGANT_API_KEY")
+	}
+	if albumID != nil && *albumID <= 0 {
+		return nil, fmt.Errorf("album id must be a positive integer")
 	}
 
 	f, err := os.Open(filePath)
@@ -97,6 +101,11 @@ func (c *Client) Upload(filePath string) (*UploadResult, error) {
 	}
 	if _, err := io.Copy(part, f); err != nil {
 		return nil, fmt.Errorf("buffer file: %w", err)
+	}
+	if albumID != nil {
+		if err := writer.WriteField("album_id", strconv.Itoa(*albumID)); err != nil {
+			return nil, fmt.Errorf("set album id: %w", err)
+		}
 	}
 	if err := writer.Close(); err != nil {
 		return nil, fmt.Errorf("close multipart writer: %w", err)

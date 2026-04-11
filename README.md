@@ -39,6 +39,7 @@ imgant upload ./a.png --format markdown    # ![](https://...)
 imgant upload ./a.png --format html        # <img src="..." />
 imgant upload ./a.png --format bbcode      # [img]...[/img]
 imgant upload ./a.png --json               # full structured response
+imgant upload ./a.png --album-id 123       # upload directly into album 123
 ```
 
 ## Configuration
@@ -82,7 +83,8 @@ Auth header: `X-API-Key: <your-key>`
 ```bash
 curl -X POST https://api.imgant.com/api/v1/api-upload \
   -H "X-API-Key: $IMGANT_API_KEY" \
-  -F "file=@./screenshot.png"
+  -F "file=@./screenshot.png" \
+  -F "album_id=123"
 ```
 
 Successful response:
